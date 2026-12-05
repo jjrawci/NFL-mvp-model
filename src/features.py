@@ -263,7 +263,8 @@ def build_features() -> pd.DataFrame:
 
 
 def engineer_features(df: pd.DataFrame, team_cast: pd.DataFrame = None,
-                      use_weekly: bool = True) -> pd.DataFrame:
+                      use_weekly: bool = True,
+                      weekly: pd.DataFrame = None) -> pd.DataFrame:
     """
     Shared feature-engineering pipeline used by BOTH training and prediction,
     so features are computed identically in both paths.
@@ -277,6 +278,9 @@ def engineer_features(df: pd.DataFrame, team_cast: pd.DataFrame = None,
     use_weekly : whether to add late-season trend features from the weekly file.
                  Prediction without weekly data should pass False (those features
                  default to 0).
+    weekly     : optional weekly player-game table to use for the late-season
+                 features instead of reading data/raw/player_stats_weekly.csv
+                 (lets the publish job run without the large local dataset).
     """
     if team_cast is None:
         team_cast = _compute_supporting_cast(df)
@@ -287,7 +291,7 @@ def engineer_features(df: pd.DataFrame, team_cast: pd.DataFrame = None,
     df = _add_league_comparison_features(df)
     df = _add_position_peer_features(df)
     if use_weekly:
-        df = _add_late_season_features(df)
+        df = _add_late_season_features(df, weekly)
     else:
         df = _ensure_late_season_columns(df)
     df = _add_milestone_features(df)
@@ -707,7 +711,8 @@ def _add_position_peer_features(df: pd.DataFrame) -> pd.DataFrame:
 LATE_WEEKS = 6   # final 6 weeks of regular season
 
 
-def _add_late_season_features(df: pd.DataFrame) -> pd.DataFrame:
+def _add_late_season_features(df: pd.DataFrame,
+                              weekly: pd.DataFrame = None) -> pd.DataFrame:
     """
     Load the weekly stats file and compute late-season performance features:
 
@@ -721,12 +726,14 @@ def _add_late_season_features(df: pd.DataFrame) -> pd.DataFrame:
       - strong_finish           : 1 if late_vs_early_fantasy > 0 AND late_fantasy_pg
                                   is above the season median late fantasy
     """
-    weekly_path = RAW_DIR / "player_stats_weekly.csv"
-    if not weekly_path.exists():
-        print("  WARN: player_stats_weekly.csv not found — skipping late-season features.")
-        return df
-
-    weekly = pd.read_csv(weekly_path, low_memory=False)
+    if weekly is None:
+        weekly_path = RAW_DIR / "player_stats_weekly.csv"
+        if not weekly_path.exists():
+            print("  WARN: player_stats_weekly.csv not found — skipping late-season features.")
+            return df
+        weekly = pd.read_csv(weekly_path, low_memory=False)
+    else:
+        weekly = weekly.copy()
 
     # Normalise column names
     rename = {

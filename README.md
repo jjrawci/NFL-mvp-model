@@ -80,6 +80,28 @@ moved from about 45% to 49%), with little change in the ordering.
 - **Late-season form** — production over the final 6 weeks vs. earlier
 - **Dominance & milestones** — historically great seasons (2,000 rush yards, etc.)
 
+## Live odds page
+
+`docs/index.html` is a static page that shows the current season's odds as a
+ranked bar chart, with a "Check for updates" button. It reads `docs/odds.json`.
+
+- **How it updates.** The workflow `.github/workflows/update-odds.yml` runs daily
+  during the season (and on demand from the Actions tab). It downloads the latest
+  nflverse weekly stats and schedule, scores the pool with the saved model, and
+  commits `docs/odds.json` only if the odds changed. It needs no local data.
+- **What the button does.** A static page can't recompute anything, so the button
+  re-fetches the latest published `odds.json` and says whether it changed. New
+  numbers appear after the next scheduled run, or right after you trigger it by
+  hand with "Run workflow".
+- **Run it yourself.** `python run.py publish` writes `docs/odds.json` locally.
+  To preview the page, run `python -m http.server` inside `docs/` and open
+  http://localhost:8000 (opening the file directly won't work, because browsers
+  block `fetch` on `file://`).
+- **Turning it on.** In the GitHub repo go to Settings → Pages, choose "Deploy
+  from a branch", branch `master`, folder `/docs`.
+- **Pinned versions.** `requirements-publish.txt` pins the exact package versions
+  the saved model was trained with. If you retrain on newer versions, update it.
+
 ## Setup
 
 ```bash
@@ -152,7 +174,10 @@ MVPproject/
 │   ├── model_ranker.py       # ranker + logistic blend (train + save)
 │   ├── schedule.py           # schedule features (tested, not used)
 │   ├── electorate.py         # vote simulation for odds (tested, not used)
+│   ├── publish.py            # builds docs/odds.json for the live page
 │   └── predict.py            # score a player pool
+├── docs/                     # live odds page (index.html + odds.json)
+├── .github/workflows/        # scheduled job that refreshes docs/odds.json
 ├── data/
 │   ├── raw/                  # generated stats + MVP winners + voting tables
 │   ├── processed/            # features.csv + trained model

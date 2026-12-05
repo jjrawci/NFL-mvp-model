@@ -83,6 +83,11 @@ def cmd_predict(args):
         print(f"\nResults saved to {args.output}")
 
 
+def cmd_publish(args):
+    from publish import publish
+    publish(season=args.season)
+
+
 def _season_pool(season: int):
     """Assemble a prediction pool from stored raw stats + team records."""
     import pandas as pd
@@ -144,10 +149,15 @@ def main():
 
     sub.add_parser("pipeline", help="Run ingest → mvp → features → train")
 
+    p_pub = sub.add_parser("publish", help="Write docs/odds.json for the published page")
+    p_pub.add_argument("--season", type=int, default=None,
+                       help="Season to publish (default: the current season)")
+
     args = parser.parse_args()
     dispatch = {
         "ingest": cmd_ingest, "refresh": cmd_refresh, "mvp": cmd_mvp, "features": cmd_features,
         "train": cmd_train, "predict": cmd_predict, "pipeline": cmd_pipeline,
+        "publish": cmd_publish,
     }
     if args.command in dispatch:
         dispatch[args.command](args)

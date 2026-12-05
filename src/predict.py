@@ -171,7 +171,8 @@ def collect_player_interactive() -> dict:
     return player_data
 
 
-def add_derived_features(df: pd.DataFrame, use_weekly: bool = False) -> pd.DataFrame:
+def add_derived_features(df: pd.DataFrame, use_weekly: bool = False,
+                         weekly: pd.DataFrame = None) -> pd.DataFrame:
     """
     Compute all model features for a prediction pool using the SAME pipeline as
     training (features.engineer_features), so prediction and training agree.
@@ -197,7 +198,7 @@ def add_derived_features(df: pd.DataFrame, use_weekly: bool = False) -> pd.DataF
     # mvp_winner is only used as a safeguard in build_features; add a dummy
     df["mvp_winner"] = 0
 
-    return engineer_features(df, team_cast=None, use_weekly=use_weekly)
+    return engineer_features(df, team_cast=None, use_weekly=use_weekly, weekly=weekly)
 
 
 # ---------------------------------------------------------------------------

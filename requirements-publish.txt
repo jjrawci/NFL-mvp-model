@@ -1,0 +1,10 @@
+# Exact versions for the scheduled "Update MVP odds" job. The saved model
+# (data/processed/mvp_model_modern.pkl) was trained with these, and pickled
+# scikit-learn / xgboost models are only guaranteed to load on the same versions.
+# If you retrain on a newer stack, update these pins to match.
+pandas==3.0.6
+numpy==2.5.4
+scikit-learn==1.9.1
+xgboost==3.4.1
+pyarrow==26.0.0
+requests==2.34.2

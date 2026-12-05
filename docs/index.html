@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL MVP Odds</title>
+<meta name="description" content="Model-based NFL MVP odds for the current season.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #14181f; --muted: #5d6675; --line: #e3e6ec;
+    --qb: #2563eb; --rb: #16a34a; --wr: #d97706; --te: #9333ea; --accent: #14181f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1218; --card: #171b23; --text: #eef1f6; --muted: #9aa4b5; --line: #272d38;
+      --qb: #60a5fa; --rb: #4ade80; --wr: #fbbf24; --te: #c084fc; --accent: #eef1f6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 1.6rem; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 0.92rem; margin: 0; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; padding: 9px 16px; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--bg);
+  }
+  button:hover { opacity: 0.88; }
+  button:focus-visible { outline: 3px solid var(--qb); outline-offset: 2px; }
+  button[disabled] { opacity: 0.5; cursor: progress; }
+  #status { min-height: 1.4em; margin: 0 0 12px; font-size: 0.9rem; color: var(--muted); }
+  #status.ok { color: var(--rb); }
+  #status.err { color: #dc2626; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 0 0 18px; }
+  .progress > div { height: 100%; background: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 16px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  li:last-child { border-bottom: 0; }
+  .row { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: baseline; }
+  .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .name { font-weight: 650; }
+  .meta { color: var(--muted); font-size: 0.85rem; margin-left: 6px; font-weight: 400; }
+  .pct { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bar { height: 12px; background: var(--line); border-radius: 6px; margin: 7px 0 5px 32px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 6px; min-width: 2px; }
+  .qb { background: var(--qb); } .rb { background: var(--rb); }
+  .wr { background: var(--wr); } .te { background: var(--te); }
+  .stats { margin-left: 32px; color: var(--muted); font-size: 0.82rem; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 14px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .note { margin-top: 24px; color: var(--muted); font-size: 0.86rem; }
+  .note p { margin: 0 0 8px; }
+  a { color: inherit; }
+  .empty { padding: 28px 0; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="title">NFL MVP Odds</h1>
+      <p class="sub" id="sub">Loading…</p>
+    </div>
+    <button id="refresh" type="button">Check for updates</button>
+  </header>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <div class="progress" id="progress" hidden title="Share of the regular season played"><div></div></div>
+
+  <section class="card" aria-label="MVP odds">
+    <ol id="list"></ol>
+  </section>
+  <div class="legend">
+    <span><i class="qb"></i>QB</span><span><i class="rb"></i>RB</span>
+    <span><i class="wr"></i>WR</span><span><i class="te"></i>TE</span>
+  </div>
+
+  <div class="note" id="note"></div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var DATA_URL = "odds.json";
+  var current = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fmt(n) { return n == null ? "" : Number(n).toLocaleString("en-US"); }
+  function posClass(p) {
+    p = String(p || "").toUpperCase();
+    return p === "QB" ? "qb" : p === "RB" ? "rb" : p === "TE" ? "te" : "wr";
+  }
+  function pct(p) { return p >= 0.1 ? (p * 100).toFixed(0) + "%" : (p * 100).toFixed(1) + "%"; }
+
+  function statLine(p) {
+    var parts = [];
+    if (p.pass_yds > 0) {
+      parts.push(fmt(p.pass_yds) + " pass yds, " + p.pass_td + " TD, " + p.pass_int + " INT");
+    }
+    if (p.rush_yds > 100 || (p.pass_yds <= 0 && p.rush_yds > 0)) {
+      parts.push(fmt(p.rush_yds) + " rush yds" + (p.rush_td ? ", " + p.rush_td + " TD" : ""));
+    }
+    if (p.rec_yds > 100 || (p.pass_yds <= 0 && p.rec_yds > 0)) {
+      parts.push(p.rec + " rec, " + fmt(p.rec_yds) + " yds" + (p.rec_td ? ", " + p.rec_td + " TD" : ""));
+    }
+    var team = p.team_wins != null ? "team " + p.team_wins + " wins" : "";
+    return parts.concat(team ? [team] : []).join(" · ");
+  }
+
+  function fmtDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) { return iso; }
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function render(d) {
+    $("title").textContent = d.season + " NFL MVP Odds";
+    $("sub").textContent = "Data through week " + d.through_week + " of " + d.season_weeks +
+      " · updated " + fmtDate(d.generated_at);
+
+    var pr = $("progress");
+    pr.hidden = false;
+    pr.firstElementChild.style.width = Math.min(100, d.through_week / d.season_weeks * 100) + "%";
+
+    // Bar length is proportional to the real probability, on a shared axis that
+    // ends at the leader's odds rounded up to the next 10%.
+    var top = d.players.length ? d.players[0].prob : 1;
+    var axis = Math.max(0.1, Math.ceil(top * 10) / 10);
+    var html = d.players.map(function (p) {
+      var w = Math.max(1, p.prob / axis * 100);
+      var cls = posClass(p.position);
+      return '<li><div class="row"><span class="rank">' + p.rank + '</span>' +
+        '<span class="name">' + esc(p.name) +
+        '<span class="meta">' + esc(p.position) + " · " + esc(p.team) + '</span></span>' +
+        '<span class="pct">' + pct(p.prob) + '</span></div>' +
+        '<div class="bar" role="img" aria-label="' + esc(p.name) + ", " + pct(p.prob) + '">' +
+        '<span class="' + cls + '" style="width:' + w.toFixed(1) + '%"></span></div>' +
+        '<div class="stats">' + esc(statLine(p)) + '</div></li>';
+    }).join("");
+    $("list").innerHTML = html || '<li class="empty">No odds published yet.</li>';
+
+    var m = d.model || {};
+    var cv = (m.cv_top3 != null)
+      ? "In leave-one-season-out testing over " + m.seasons_tested + " past seasons, the model's top pick " +
+        "was the actual MVP " + Math.round(m.cv_top1 * 100) + "% of the time and the winner was in its top 3 " +
+        Math.round(m.cv_top3 * 100) + "% of the time. "
+      : "";
+    $("note").innerHTML =
+      "<p>" + esc(cv) + "Odds are estimates from regular-season stats only. They cannot see voter " +
+      "narrative, injuries ahead, or playoff results, and close races are close to coin flips. " +
+      "The ordering is more reliable than the exact percentages.</p>" +
+      '<p>Offensive players only (QB/RB/WR/TE). The data refreshes automatically on a schedule; ' +
+      'the button reloads the latest published numbers. ' +
+      '<a href="https://github.com/jjrawci/NFL-mvp-model">Code and method</a>.</p>';
+  }
+
+  function setStatus(msg, kind) {
+    var s = $("status");
+    s.textContent = msg || "";
+    s.className = kind || "";
+  }
+
+  function load(isUpdate) {
+    var btn = $("refresh");
+    btn.disabled = true;
+    setStatus(isUpdate ? "Checking for new data…" : "");
+    return fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) { throw new Error("HTTP " + r.status); }
+        return r.json();
+      })
+      .then(function (d) {
+        var changed = current && (current.generated_at !== d.generated_at);
+        render(d);
+        if (isUpdate) {
+          setStatus(changed
+            ? "New odds loaded (now through week " + d.through_week + ")."
+            : "Already up to date. Newer data appears after the next scheduled refresh.", changed ? "ok" : "");
+        }
+        current = d;
+      })
+      .catch(function (e) {
+        setStatus("Could not load the odds (" + e.message + "). Try again in a moment.", "err");
+        if (!current) { $("sub").textContent = "Unavailable"; }
+      })
+      .then(function () { btn.disabled = false; });
+  }
+
+  $("refresh").addEventListener("click", function () { load(true); });
+  load(false);
+})();
+</script>
+</body>
+</html>
