@@ -1,5 +1,7 @@
 # NFL MVP Prediction (v3)
 
+**[See the live MVP odds →](https://jjrawci.github.io/NFL-mvp-model/)**
+
 Predicts NFL AP MVP odds from season stats. A blend of a learning-to-rank model
 and a logistic regression, trained on every modern MVP race (1999–2025), scores
 a pool of players for a given season and outputs each player's probability of
@@ -82,6 +84,8 @@ moved from about 45% to 49%), with little change in the ordering.
 
 ## Live odds page
 
+**Live page: <https://jjrawci.github.io/NFL-mvp-model/>**
+
 `docs/index.html` is a static page that shows the current season's odds as a
 ranked bar chart, with a "Check for updates" button. It reads `docs/odds.json`.
 
@@ -97,8 +101,8 @@ ranked bar chart, with a "Check for updates" button. It reads `docs/odds.json`.
   To preview the page, run `python -m http.server` inside `docs/` and open
   http://localhost:8000 (opening the file directly won't work, because browsers
   block `fetch` on `file://`).
-- **Turning it on.** In the GitHub repo go to Settings → Pages, choose "Deploy
-  from a branch", branch `master`, folder `/docs`.
+- **Hosting.** GitHub Pages serves it from the `master` branch, `/docs` folder
+  (Settings → Pages). If you fork the repo, enable Pages the same way.
 - **Pinned versions.** `requirements-publish.txt` pins the exact package versions
   the saved model was trained with. If you retrain on newer versions, update it.
 
